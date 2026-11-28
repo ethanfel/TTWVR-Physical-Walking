@@ -5,7 +5,8 @@
 namespace walk {
 struct OriginalOptions {
     double velocitySensitivity=2.5, minimumMotion=0., stickDeadzone=.15;
-    bool autoSprint=true;
+    bool autoSprint=true, gradualSprint=true, sprintConsumesAP=true;
+    double fullSprintPace=2.;
     double sprintVelocity=4., sprintDelay=0., strideSmoothing=.22;
 };
 
@@ -13,13 +14,14 @@ struct DirectedStep {
     MovementStick stick{};
     double intensity=0.;
     bool sprint=false;
+    float sprintFraction=0.f;
 };
 
 // Physical Walking 1.1 uses absolute headset travel and velocity, independently
 // smoothed at 10/s. Stick magnitude is discarded after the direction deadzone.
 struct OriginalWalking {
     double previous=-1., lastHeight=0., velocity=0., amplitude=0., instantaneous=0.;
-    double sprintSince=-1.;
+    double sprintSince=-1., sprintEffort=0.;
     double steadyPace=0., recentHeadSpeed=0., lastMotion=-1., startedMoving=-1.;
 
     // Average pace across the rise and fall of the head once walking. Use a
@@ -72,17 +74,40 @@ struct OriginalWalking {
         const double magnitude=std::hypot(x,y);
         if (!std::isfinite(magnitude) || magnitude<=0. || magnitude<options.stickDeadzone || result.intensity==0.) {
             sprintSince=-1.;
+            sprintEffort=0.;
             return result;
         }
         const double length=std::min(1.,pace); // TTWVR's controller axis is normalized.
         result.stick={float(x/magnitude*length),float(y/magnitude*length)};
-        if (options.autoSprint && result.intensity>=1. && instantaneous>=options.sprintVelocity) {
+        if (!options.autoSprint) { sprintSince=-1.; return result; }
+        double fraction=1.;
+        bool aboveThreshold=result.intensity>=1. && instantaneous>=options.sprintVelocity;
+        if (options.gradualSprint) {
+            // Follow sustained effort above full walk without sampling each footfall as a sprint.
+            const double response=std::max(.18,options.strideSmoothing);
+            sprintEffort+=-std::expm1(-dt/response)*(motion*1.8-sprintEffort);
+            fraction=std::clamp((sprintEffort-1.)/(options.fullSprintPace-1.),0.,1.);
+            aboveThreshold=pace>=1. && sprintEffort>(sprintSince<0. ? 1.03 : 1.);
+        }
+        if (aboveThreshold) {
             if (sprintSince<0) sprintSince=time;
             result.sprint=time-sprintSince>=options.sprintDelay;
+            if (result.sprint) result.sprintFraction=static_cast<float>(fraction);
         } else sprintSince=-1.;
         return result;
     }
 };
+
+// TTWVR 1.1.8's movement multiplier for a native sprint.
+inline constexpr float fullSprintMultiplier=1.35f;
+struct SprintTuning {
+    float multiplier, costFraction;
+};
+inline SprintTuning sprintTuning(bool owned, float fraction, bool consumeAP) {
+    if (!owned) return {fullSprintMultiplier,1.f};
+    fraction=std::clamp(fraction,0.f,1.f);
+    return {1.f+(fullSprintMultiplier-1.f)*fraction,consumeAP ? fraction : 0.f};
+}
 
 // TTWVR toggles sprint. Act once per request and release only a sprint we started.
 struct SprintOwnership {

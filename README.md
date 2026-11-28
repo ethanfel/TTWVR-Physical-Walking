@@ -24,10 +24,13 @@ Edit `NVSE/Plugins/TTWVRPhysicalWalking.ini` inside the installed mod and restar
 | `StrideSmoothingMs` | `220` | Evens out speed between footsteps. Set to `0` for the unsmoothed response. |
 | `MinimumHeadMotion` | `0.0` | Raise it slightly if small head movements start you walking while the stick is held. |
 | `StickDeadzone` | `0.15` | Requires 15% stick travel to choose a direction. Raise it if your stick drifts. |
-| `AutoSprint` | `1` | Vigorous steps request sprint on TTWVR 1.1.8, subject to AP. Set to `0` for manual sprint. |
-| `SprintVelocity` | `4.0` | Raise it to make automatic sprint harder to trigger. |
+| `AutoSprint` | `1` | On TTWVR 1.1.8, stepping harder than a full walk starts a sprint. Set to `0` for manual sprint. |
+| `GradualSprint` | `1` | Speed rises smoothly from full walk to TTWVR’s full sprint (+35%). Set to `0` for a single speed boost. |
+| `FullSprintPace` | `2.0` | Full sprint takes twice the effort of a full walk. Lower this to reach top speed more easily (range 1.1–8). |
+| `SprintConsumesAP` | `1` | Physical sprint spends AP in proportion to the speed bonus. Set to `0` to run on your own stamina. Manual sprint and other actions keep their usual AP costs. |
+| `SprintVelocity` | `4.0` | Step velocity needed to trigger the single boost when `GradualSprint=0`. |
 | `SprintDelayMs` | `0` | Milliseconds the sprint threshold must be met before automatic sprint starts. |
 
-The tuning values under `[Original]` apply to stick-directed walking.
+The tuning values under `[Original]` apply to stick-directed walking. With `SprintConsumesAP=0`, physical sprint also works with an empty AP bar.
 
 Inspired by ryansmith1129’s [Physical Walking for Blade & Sorcery](https://www.nexusmods.com/bladeandsorcery/mods/13940). [Advanced guide](ADVANCED.md) · [GPL-3.0-only](LICENSE)

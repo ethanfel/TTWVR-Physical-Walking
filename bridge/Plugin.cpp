@@ -12,6 +12,7 @@
 #include "Trip.h"
 #include "PhysicalGait.h"
 #include "OriginalSettings.h"
+#include "Sprint118.h"
 #include <chrono>
 #include <string>
 
@@ -56,6 +57,8 @@ walk::OriginalWalking original;
 walk::OriginalOptions originalOptions;
 walk::SprintOwnership sprintOwnership; // Game thread only.
 std::atomic<ULONGLONG> sprintUntil{};
+std::atomic<float> sprintFraction{};
+bool sprintControls=false;
 using SprintToggle=bool (__cdecl*)();
 SprintToggle toggleSprint=nullptr;
 walk::CombinedGait combined;
@@ -191,7 +194,10 @@ bool __fastcall poll(void* self,void*,Frame* f) {
         chosen=std::hypot(movement.x,movement.y);
         // Bridge the vertical-velocity reversal between running steps. Centering
         // the stick, losing tracking or opening a menu cancels immediately.
-        if (step.sprint) sprintUntil=now+200;
+        if (step.sprint) {
+            sprintFraction=step.sprintFraction;
+            sprintUntil=now+200;
+        }
         else if (chosen<.01f) sprintUntil=0;
     } else if (walkingMode!=walk::Mode::Webcam) {
         chosen=walkingMode==walk::Mode::Physical ? physical : combined.sample(t,axis,physical,eligible,now);
@@ -279,7 +285,15 @@ bool connect() {
         nextPoll=reinterpret_cast<Poll>(previous);
         bool attached=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(poll),previous)==previous;
         VirtualProtect(slot,sizeof(void*),old,&ignored);
-        if(attached) return true;
+        if(attached) {
+            if (toggleSprint) {
+                sprintControls=sprint118::install(host);
+                log("physical_sprint_controls=%s gradual=%d consumes_ap=%d full_pace=%.2f",
+                    sprintControls?"ready":"unavailable",originalOptions.gradualSprint,
+                    originalOptions.sprintConsumesAP,originalOptions.fullSprintPace);
+            }
+            return true;
+        }
     }
     if (input!=INVALID_SOCKET) { closesocket(input); input=INVALID_SOCKET; WSACleanup(); }
     return false;
@@ -289,6 +303,8 @@ void __cdecl message(Message* m) {
     switch(m->type) {
     case 1: case 2: case 6: case 7: case 8: case 14:
         loaded=m->type==14 || (m->type==8 && m->data); gameUntil=0;
+        if (toggleSprint && sprintOwnership.owned && host[layout->sprintActive]) toggleSprint();
+        sprint118::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
         AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
         return;
@@ -320,8 +336,17 @@ void __cdecl message(Message* m) {
     bool playing=scripts->call(gameplay,nullptr,nullptr,&result,0) && result.type==1 && result.number==1;
     gameUntil=playing ? now+160 : 0;
     if (toggleSprint && (walkingMode==walk::Mode::Original || sprintOwnership.requested)) {
-        const bool want=walkingMode==walk::Mode::Original && playing && now<sprintUntil.load();
-        sprintOwnership.update(want,host[layout->sprintActive]!=0,[] { return toggleSprint(); });
+        const bool supported=sprintControls || (!originalOptions.gradualSprint && originalOptions.sprintConsumesAP);
+        const bool want=supported && walkingMode==walk::Mode::Original && playing && now<sprintUntil.load();
+        const bool wasOwned=sprintOwnership.owned;
+        sprintOwnership.update(want,host[layout->sprintActive]!=0,[&] {
+            return sprint118::toggle(toggleSprint,want && sprintControls && !originalOptions.sprintConsumesAP);
+        });
+        const float fraction=sprintFraction.load();
+        sprint118::configure(sprintOwnership.owned,fraction,originalOptions.sprintConsumesAP);
+        if (wasOwned!=sprintOwnership.owned)
+            log("physical_sprint owned=%d fraction=%.2f consumes_ap=%d",sprintOwnership.owned,
+                fraction,originalOptions.sprintConsumesAP);
     }
     auto player=*reinterpret_cast<unsigned char**>(0x11dea3c);
     updateTrip(player,playing,now);

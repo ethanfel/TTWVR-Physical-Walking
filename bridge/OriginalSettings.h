@@ -49,6 +49,9 @@ inline OriginalOptions readOriginalOptions(const wchar_t* installedIni=nullptr) 
     o.stickDeadzone=number(L"StickDeadzone",o.stickDeadzone,0.,.95);
     o.strideSmoothing=number(L"StrideSmoothingMs",o.strideSmoothing*1000.,0.,600.)/1000.;
     o.autoSprint=number(L"AutoSprint",o.autoSprint,0.,1.)==1.;
+    o.gradualSprint=number(L"GradualSprint",o.gradualSprint,0.,1.)==1.;
+    o.sprintConsumesAP=number(L"SprintConsumesAP",o.sprintConsumesAP,0.,1.)==1.;
+    o.fullSprintPace=number(L"FullSprintPace",o.fullSprintPace,1.1,8.);
     o.sprintVelocity=number(L"SprintVelocity",o.sprintVelocity,0.,50.);
     o.sprintDelay=number(L"SprintDelayMs",0.,0.,5000.)/1000.;
     return o;

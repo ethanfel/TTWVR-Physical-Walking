@@ -31,6 +31,7 @@ static void checkOriginalWalking() {
         assert(gait.sample(3.5,1.75,0,1,true,o).intensity==0.);
     }
     walk::OriginalWalking gait;
+    o.gradualSprint=false;
     o.sprintDelay=.04;
     bool sprint=false;
     for (int i=0;i<20;++i) {
@@ -60,6 +61,38 @@ static void checkOriginalWalking() {
     owner.update(true,active,toggle);active=false; // Player canceled or ran out of AP.
     owner.update(true,active,toggle);owner.update(false,active,toggle);
     assert(!active && flips==3);
+}
+
+static void checkSprintRamp() {
+    for (int hz : {30,72,90,120}) {
+        walk::OriginalOptions options;
+        walk::OriginalWalking gait;
+        double time=0., height=1.6;
+        // Constant absolute vertical speed, with direction changes to stay near rest height.
+        auto march=[&](double speed) {
+            walk::DirectedStep step;
+            for (int i=0;i<hz*3;++i) {
+                time+=1./hz;
+                height+=(i%(hz/2)<hz/4 ? 1. : -1.)*speed/hz;
+                step=gait.sample(time,height,0,1,true,options);
+            }
+            return step;
+        };
+        assert(!march(.16).sprint);
+        const auto jog=march(.30), run=march(.39), fast=march(.55);
+        assert(jog.sprint && jog.stick.y==1.f && jog.sprintFraction>.3f);
+        assert(run.sprintFraction>jog.sprintFraction+.2f && run.sprintFraction<1.f);
+        assert(fast.sprintFraction==1.f && fast.stick.y==1.f);
+        assert(!march(.12).sprint);
+        assert(!gait.sample(time,height,0,0,true,options).sprint);
+        assert(!gait.sample(time,height,0,1,false,options).sprint);
+        assert(!gait.sample(time+.01,height,0,1,true,options).sprint);
+    }
+    const auto paid=walk::sprintTuning(true,.5f,true), free=walk::sprintTuning(true,.5f,false);
+    assert(std::abs(paid.multiplier-1.175f)<.0001f && paid.costFraction==.5f);
+    assert(free.multiplier==paid.multiplier && free.costFraction==0.f);
+    const auto manual=walk::sprintTuning(false,0.f,false);
+    assert(manual.multiplier==walk::fullSprintMultiplier && manual.costFraction==1.f);
 }
 
 static void checkStrideSmoothing() {
@@ -94,6 +127,7 @@ static void checkStrideSmoothing() {
 
 int main() {
     checkOriginalWalking();
+    checkSprintRamp();
     checkStrideSmoothing();
     constexpr double pi=3.141592653589793;
     for (int hz : {30,72,90,120}) {

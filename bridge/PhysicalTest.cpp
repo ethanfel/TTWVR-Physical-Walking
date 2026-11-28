@@ -153,7 +153,7 @@ int test(bool both,bool directed,bool probe,double limit,const std::string& stop
     std::filesystem::create_directories("recordings/physical");
     auto path="recordings/physical/walk-"+std::to_string(unixUs())+".csv";
     std::ofstream log(path);if (!log) throw std::runtime_error("Could not open the physical test log");
-    log<<"tick_ms,time_s,head_y,neck_y,tracked,eligible,head_hz,head_axis,camera_axis,camera_evidence,camera_lease,combined_axis,output,distance_m,mode,segment,heading_valid,heading_deg,east_m,north_m,gait_build,stick_x,stick_y,move_x,move_y,sprint_requested\n"<<std::flush;
+    log<<"tick_ms,time_s,head_y,neck_y,tracked,eligible,head_hz,head_axis,camera_axis,camera_evidence,camera_lease,combined_axis,output,distance_m,mode,segment,heading_valid,heading_deg,east_m,north_m,gait_build,stick_x,stick_y,move_x,move_y,sprint_requested,sprint_fraction\n"<<std::flush;
     std::cout<<"Physical gait build "<<walk::PhysicalGait::build<<", mode "<<name<<"\nTrace: "<<path<<"\nPress Esc on the PC to finish."<<std::endl;
     XrSessionState state=XR_SESSION_STATE_UNKNOWN;
     bool running=false,done=false,hasImage=false,exiting=false;
@@ -213,14 +213,14 @@ int test(bool both,bool directed,bool probe,double limit,const std::string& stop
         float combined=directed ? 0.f : fusion.sample(t,cam.axis,head,eligible,tick);
         const walk::MovementStick move=directed ? step.stick : walk::MovementStick{0.f,both ? combined : static_cast<float>(head)};
         const float output=std::hypot(move.x,move.y);
-        const double metresPerSecond=step.sprint ? 1.8*1.25 : 1.8;
+        const double metresPerSecond=1.8*walk::sprintTuning(true,step.sprintFraction,false).multiplier;
         const bool wasPlaced=lane.placed;
         const bool headingValid=tracked && (wasPlaced || eligible) && lane.face(quat);
         if (!wasPlaced && lane.placed) {originX=p.x;originY=p.y-1.6;originZ=p.z;}
         if (eligible && lastFrame>=0) lane.advance(move.y*metresPerSecond,t-lastFrame,move.x*metresPerSecond);
         lastFrame=eligible ? t : -1;
         const double headingDegrees=lane.heading*180/lab::TestLane::pi;
-        log<<tick<<','<<std::fixed<<std::setprecision(6)<<t<<','<<p.y<<','<<height<<','<<tracked<<','<<eligible<<','<<gait.rate<<','<<head<<','<<camera<<','<<int(cam.axis.evidence)<<','<<lease<<','<<combined<<','<<output<<','<<lane.distance<<','<<(directed ? "original" : both ? "combined" : "physical")<<','<<lane.segment<<','<<headingValid<<','<<headingDegrees<<','<<lane.east<<','<<lane.north<<','<<walk::PhysicalGait::build<<','<<stick.x<<','<<stick.y<<','<<move.x<<','<<move.y<<','<<step.sprint<<'\n';
+        log<<tick<<','<<std::fixed<<std::setprecision(6)<<t<<','<<p.y<<','<<height<<','<<tracked<<','<<eligible<<','<<gait.rate<<','<<head<<','<<camera<<','<<int(cam.axis.evidence)<<','<<lease<<','<<combined<<','<<output<<','<<lane.distance<<','<<(directed ? "original" : both ? "combined" : "physical")<<','<<lane.segment<<','<<headingValid<<','<<headingDegrees<<','<<lane.east<<','<<lane.north<<','<<walk::PhysicalGait::build<<','<<stick.x<<','<<stick.y<<','<<move.x<<','<<move.y<<','<<step.sprint<<','<<step.sprintFraction<<'\n';
         if (seconds()>=nextFlush) {log.flush();nextFlush=seconds()+1;}
         XrCompositionLayerQuad hud{XR_TYPE_COMPOSITION_LAYER_QUAD}, floor{XR_TYPE_COMPOSITION_LAYER_QUAD};
         std::array<XrCompositionLayerQuad,4> markers{};
